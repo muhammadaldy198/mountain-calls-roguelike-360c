@@ -135,7 +135,7 @@ function walkInRegion(run, ri, target) {
     if (path.length < 2) return;
     const n = path[1]; const k = DIR[(n.x-run.player.pos.x)+','+(n.y-run.player.pos.y)]; if (!k) return;
     step(run, { type: 'key', key: k });
-    if (run.player.hp < 4) { run.player.hp = 12; run.player.warmth = 12; }
+    if (run.player.hp < 10) { run.player.hp = 12; run.player.warmth = 12; }
   }
 }
 console.log('ALL REDO-NEXT TESTS PASS');

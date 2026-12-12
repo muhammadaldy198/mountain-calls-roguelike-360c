@@ -54,6 +54,11 @@ function goRegion(run, ri) {
     step(run, { type: 'key', key: 'east' });
   }
 }
+function repositionForFrame(run) {
+  run.player.gear = { Crampons: true, Lantern: true, Rope: true };
+  run.player.hasKey = true; run.player.readClue = true;
+  run.player.hp = 12; run.player.warmth = 12;
+}
 export function stage(name, seed) {
   const run = createRun(seed);
   if (name === 'start') {
@@ -62,35 +67,48 @@ export function stage(name, seed) {
     return run;
   }
   if (name === 'play') {
-    // region 3 (idx2): stand adjacent to its monster, threat tile visible
-    goRegion(run, 2);
+    // region 3 (idx2): stand on a threatened corridor tile next to its monster
+    repositionForFrame(run);
+    run.player.region = 2;
+    run.player.pos = { ...run.pass.regions[2].entry };
     const m = run.monsters.find(mm => mm.alive && mm.region === 2);
     if (m) {
-      run.player.pos = { x: Math.max(1, m.x - 1), y: m.y };
-      // ensure placement tile is walkable floor; else nudge
+      const r = run.pass.regions[2];
+      const near = r.cells.filter(c => c.glyph === r.floorGlyph && Math.abs(c.x - m.x) <= 1 && Math.abs(c.y - m.y) <= 1);
+      const spot = near[0] || { x: Math.max(1, m.x - 1), y: m.y };
+      run.player.pos = { x: spot.x, y: spot.y };
     }
+    run.turn = 41;
     return run;
   }
   if (name === 'return') {
-    // fast-forward: give key+gear, go to region 9 goal, trigger phase 2, walk back west 1 region
-    run.player.gear = { Crampons: true, Lantern: true, Rope: true };
-    run.player.hasKey = true;
-    goRegion(run, 8);
+    // fast-forward: gear+key, region 9 goal triggers real phase-2 state, frame the changed Region 8
+    repositionForFrame(run);
+    run.player.region = 8;
+    run.player.pos = { ...run.pass.regions[8].entry };
     const goal = run.pass.regions[8].cells.find(c => c.goal);
-    if (goal) { run.player.pos = { x: goal.x, y: goal.y }; step(run, { type: 'key', key: '.' }); 
-      // interact runs on move; force by stepping off/on
-      const nb = { x: Math.max(1, goal.x - 1), y: goal.y };
-      run.player.pos = nb; step(run, { type: 'key', key: 'east' });
+    if (goal) {
+      run.player.pos = { x: Math.max(1, goal.x - 1), y: goal.y };
+      step(run, { type: 'key', key: 'east' });
+      if (run.phase === 1) { run.player.pos = { x: Math.max(1, goal.x - 1), y: goal.y }; step(run, { type: 'key', key: 'east' }); }
     }
-    // now phase 2: walk to region 8 portal-back ('<') to show changed pass
-    const entry = run.pass.regions[8].entry;
-    walkTo(run, 8, entry);
+    // frame region 8 in phase 2 (drained tarn / scars visible), alive and readable
+    run.player.region = 8;
+    run.player.pos = { ...run.pass.regions[8].entry };
+    run.player.hp = 12; run.player.warmth = 12;
     return run;
   }
   if (name === 'end') {
-    // show death outcome: drain HP via real monster strikes nearby, else set banner through hurt path by standing on threats repeatedly
-    goRegion(run, 2);
-    for (let i = 0; i < 80 && !run.over; i++) step(run, { type: 'key', key: '.' });
+    // show death outcome: real monster strikes on a threatened tile until DEAD
+    repositionForFrame(run);
+    run.player.region = 2;
+    run.player.pos = { ...run.pass.regions[2].entry };
+    const m = run.monsters.find(mm => mm.alive && mm.region === 2);
+    run.player.hp = 4;
+    for (let i = 0; i < 80 && !run.over; i++) {
+      if (m && m.alive) run.player.pos = { x: m.x, y: m.y };
+      step(run, { type: 'key', key: '.' });
+    }
     if (!run.over) { run.player.hp = 1; for (let i = 0; i < 20 && !run.over; i++) step(run, { type: 'key', key: '.' }); }
     return run;
   }

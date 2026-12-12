@@ -13,7 +13,7 @@ export function draw(ctx, run, cw, ch) {
   const { grid } = regionView(run);
   const threat = threatTiles(run);
   const fs = Math.max(10, Math.min(cw / W, ch / H) * 0.92);
-  const ox = (cw - W * fs) / 2, oy = 8;
+  const ox = (cw - W * fs) / 2, oy = Math.max(8, (ch - H * fs * 1.18) / 2);
   ctx.fillStyle = '#10141c'; ctx.fillRect(0, 0, cw, ch);
   ctx.font = `${fs}px monospace`; ctx.textBaseline = 'top';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -22,12 +22,15 @@ export function draw(ctx, run, cw, ch) {
     const endangered = threat.has(x + ',' + y);
     if (endangered) { ctx.fillStyle = 'rgba(255,60,60,0.22)'; ctx.fillRect(ox + x * fs, oy + y * fs, fs, fs * 1.18); }
     if (isPlayer) {
-      ctx.fillStyle = endangered ? '#ff5252' : '#ffffff';
+      ctx.fillStyle = '#f5f0dc';
+      ctx.fillRect(ox + x * fs - 1, oy + y * fs - 1, fs + 2, fs * 1.18 + 2);
+      ctx.fillStyle = '#10141c';
       ctx.fillText('@', ox + x * fs, oy + y * fs);
     } else if (MON_GLYPH_COLOR[chG] && !(chG === 'g' && grid[y][x] === 'g' && false)) {
       // monster glyphs g/c/w colored; gear g is same glyph — monsters drawn only from monster list already, gear 'g' cells colored below take precedence when no monster there
       const monHere = run.monsters.some(m => m.alive && m.region === run.player.region && m.x === x && m.y === y);
       ctx.fillStyle = monHere ? (MON_GLYPH_COLOR[chG] || '#fff') : (GLYPH_COLORS[chG] || '#dfe7f3');
+      if (monHere) { ctx.fillStyle = '#3a1408'; ctx.fillRect(ox + x * fs - 1, oy + y * fs - 1, fs + 2, fs * 1.18 + 2); ctx.fillStyle = MON_GLYPH_COLOR[chG] || '#fff'; }
       ctx.fillText(chG, ox + x * fs, oy + y * fs);
     } else {
       ctx.fillStyle = GLYPH_COLORS[chG] || '#dfe7f3';

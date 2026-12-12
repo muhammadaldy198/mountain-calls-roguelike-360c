@@ -50,8 +50,9 @@ export function buildPass(seed) {
     while (x < portal.x) { x++; path.add(x + ',' + y); if (y > portal.y && rng() < 0.6) { y--; path.add(x + ',' + y); } else if (y < portal.y && rng() < 0.6) { y++; path.add(x + ',' + y); } }
     while (y !== portal.y) { y += Math.sign(portal.y - y); path.add(x + ',' + y); }
     for (const k of path) { const [px, py] = k.split(',').map(Number); cell(px, py, floorGlyph); }
-    // scattered hollow floor so the region reads as ground, not one line
-    for (let n = 0; n < 90; n++) {
+    // scattered hollow floor so the region reads as ground, not one line.
+    // ponytail: dense scatter reads at shrink; corridor above guarantees reachability.
+    for (let n = 0; n < 320; n++) {
       const fx = 1 + int(rng, W - 2), fy = int(rng, H);
       if (!cells.some(c => c.x === fx && c.y === fy)) cell(fx, fy, floorGlyph);
     }
