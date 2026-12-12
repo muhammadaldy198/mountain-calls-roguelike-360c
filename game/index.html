@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>When the Mountain Calls — ASCII Roguelike</title>
+<style>
+ body{margin:0;background:#0b0e14;color:#dfe7f3;font-family:monospace;display:flex;gap:12px;padding:12px}
+ canvas{background:#10141c;border:1px solid #2b3a52}
+ #side{width:340px;font-size:13px;line-height:1.35}
+ #sidebar{white-space:pre-wrap;background:#141a26;border:1px solid #2b3a52;padding:10px}
+ #log{white-space:pre-wrap;margin-top:10px;background:#10141c;border:1px solid #223;padding:10px;min-height:120px}
+ #banner{margin-top:10px;background:#3a1220;border:1px solid #ff5252;padding:10px;display:none}
+</style></head><body>
+<canvas id="map" width="960" height="800"></canvas>
+<div id="side"><div id="sidebar"></div><div id="log"></div><div id="banner"></div>
+<div style="margin-top:8px;font-size:11px;color:#8fa3bd">Original ASCII art drawn in code — no asset pack used, nothing credited to fetch. Keyboard: WASD/arrows move, . wait, f flare, r restart.</div></div>
+<script type="module" src="./src/main.js"></script>
+</body></html>
