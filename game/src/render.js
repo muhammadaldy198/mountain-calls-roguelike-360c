@@ -24,9 +24,23 @@ export const GLYPH_COLORS = {
 };
 const MON_COLOR = { g: '#ff5252', c: '#ffb74d', w: '#29b6f6' };
 const DEAD_GREY = '#9aa3ad';
-// D5: player glyph scale. Paidgate3 used 1.18x, which clipped in small cells
-// (glyph box wider than the cell). 1.0 keeps @ bold+centred fully inside.
-export const PLAYER_SCALE = 1.0;
+// H1 (parent HOLD): @ must read BOLD and LARGER at native 1:1 (Paidgate4 1.0x
+// read thin). Scale 1.08 of the face with 900 weight + a +1px overdraw reads
+// thick yet fits its cell (recorder fits+centred). 1.12 overflowed into the
+// strike chip at native — stay <=1.08. ponytail: monospace boldcanrenderthin;
+// 900+overdraw is the cross-font guarantee — upgrade = measureText-fit scale.
+export const PLAYER_SCALE = 1.08;
+export const PLAYER_WEIGHT = 900;
+// H2 (parent HOLD): striking goat = light cream 'g' bold/centred on a SOLID
+// red cell (was red-on-dark, read as a dark blob). Cream on #ff1744 is high
+// contrast at 1:1; the red strike frame+chip elsewhere stay unchanged.
+const GOAT_STRIKE_INK = '#fff8e1';
+const GOAT_STRIKE_BED = '#ff1744';
+// H3 (parent HOLD): tarn '~' bold, larger, near-black ink centred per cyan
+// cell (was thin dark squiggle merging into the cyan bar). Scree '^' keeps
+// its bold face-size pass; tarn is now visibly heavier/darker than scree.
+export const TARN_SCALE = 1.25;
+export const TARN_INK = '#05080d';
 
 // Cell geometry: face width-capped by the padded width; band centred in the
 // padded viewport; padX/padY reserve a visible gutter inside the canvas border.
@@ -99,7 +113,15 @@ export function draw(ctx, run, cw, ch) {
   ctx.font = `${fs}px monospace`; ctx.textBaseline = 'top';
 
   // pass 1: intent groundwork — lane fill (floor only). Aura ring records cells.
+  // H2: striking goat cells get a SOLID red bed (pass 2) under the cream glyph.
   const auraCells = new Set();
+  const goatStrikeCells = new Set();
+  if (!run.over) {
+    for (const m of run.monsters) {
+      if (m.alive && m.region === run.player.region && m.kind === 'goat' && computeIntent(run, m).type === 'strike')
+        goatStrikeCells.add(m.x + ',' + m.y);
+    }
+  }
   if (!run.over) {
     for (const k of laneTiles) {
       const [x, y] = k.split(',').map(Number);
@@ -120,19 +142,35 @@ export function draw(ctx, run, cw, ch) {
     const px = cellX(x), py = cellY(y);
     const chG = (y < 0 || y >= H) ? '#' : grid[y][x];
     if (monAt(x, y)) {
-      ctx.fillStyle = dead ? '#39424e' : '#0d1526'; ctx.fillRect(px, py, fs, rowH);
+      // H2: striking goat sits on solid red (glyph painted cream in pass 4).
+      const striking = !dead && goatStrikeCells.has(x + ',' + y);
+      ctx.fillStyle = dead ? '#39424e' : striking ? GOAT_STRIKE_BED : '#0d1526'; ctx.fillRect(px, py, fs, rowH);
       continue;
     }
     if (playerAt(x, y)) {
       if (dead) { ctx.fillStyle = '#0d1526'; ctx.fillRect(px, py, fs, rowH); }
+      // H1: cream bed ALWAYS under @ (even when a goat strike targets this
+      // tile, the red frame drawn in pass 3 stays the warning — a red fill
+      // behind @ read as the pre-HOLD blob in strict vision).
       else { ctx.fillStyle = '#fff8e1'; ctx.fillRect(px + 1, py + 1, fs - 2, rowH - 2); }
       continue;
     }
     ctx.fillStyle = charColor(chG, dead);
     const haz = !dead && (chG === '^' || chG === '~' || chG === 'M' || chG === '%');
     if (haz) ctx.fillRect(px, py, fs, rowH);
+    // H3: tarn glyph bold/larger/near-black centred in its cyan cell; other
+    // hazards keep bold face-size dark ink on their tinted beds.
+    if (chG === '~' && !dead) {
+      ctx.fillStyle = TARN_INK;
+      ctx.font = `900 ${fs * TARN_SCALE}px monospace`;
+      const tw = ctx.measureText('~').width;
+      ctx.fillText('~', px + (fs - tw) / 2, py);
+      ctx.fillText('~', px + (fs - tw) / 2 + 1, py);
+      ctx.font = `${fs}px monospace`;
+      continue;
+    }
     if (haz) ctx.fillStyle = '#10141c';
-    if (haz) ctx.font = `bold ${fs}px monospace`;
+    if (haz) ctx.font = `900 ${fs}px monospace`;
     ctx.fillText(chG, px, py);
     if (haz) ctx.font = `${fs}px monospace`;
   }
@@ -183,28 +221,39 @@ export function draw(ctx, run, cw, ch) {
     if (!m.alive || m.region !== run.player.region) continue;
     let chG = m.kind === 'goat' ? 'g' : m.kind === 'chough' ? 'c' : 'w';
     if (dead) chG = chG.toUpperCase();
+    const striking = !dead && chG === 'g' && computeIntent(run, m).type === 'strike';
     let mc = charColor(chG.toLowerCase(), dead);
-    if (!dead && chG === 'g') mc = computeIntent(run, m).type === 'strike' ? '#ff1744' : '#b2ff59';
+    if (!dead && chG === 'g') mc = striking ? GOAT_STRIKE_INK : '#b2ff59';
     ctx.fillStyle = dead ? '#cfd6de' : mc;
     const style = !dead && auraCells.has(m.x + ',' + m.y) ? auraRingStyle(run, m) : null;
     if (style) {
-      ctx.font = `bold ${fs * style.fontScale}px monospace`;
+      ctx.font = `900 ${fs * style.fontScale}px monospace`;
       centredText(chG, m.x, m.y, rowH * 0.16);
       ctx.font = `${fs}px monospace`;
+    } else if (striking) {
+      // H2: cream bold 'g' centred fully inside the solid red cell.
+      ctx.font = `900 ${fs * 1.05}px monospace`;
+      centredText(chG, m.x, m.y);
+      ctx.font = `${fs}px monospace`;
     } else {
-      ctx.font = `bold ${fs}px monospace`;
+      ctx.font = `900 ${fs}px monospace`;
       centredText(chG, m.x, m.y);
       ctx.font = `${fs}px monospace`;
     }
   }
   {
     if (dead) {
-      ctx.fillStyle = '#e8eef4'; ctx.font = `bold ${fs}px monospace`;
+      ctx.fillStyle = '#e8eef4'; ctx.font = `900 ${fs}px monospace`;
       centredText('x', run.player.pos.x, run.player.pos.y);
       ctx.font = `${fs}px monospace`;
     } else {
-      ctx.fillStyle = '#10141c'; ctx.font = `bold ${fs * PLAYER_SCALE}px monospace`;
-      centredText('@', run.player.pos.x, run.player.pos.y);
+      // H1: @ 900-weight at PLAYER_SCALE, double-struck (+1px) so it reads
+      // thick at 1:1 in the thin monospace faces; centred, dark on cream.
+      ctx.fillStyle = '#10141c'; ctx.font = `${PLAYER_WEIGHT} ${fs * PLAYER_SCALE}px monospace`;
+      const tw = ctx.measureText('@').width;
+      const ax = cellX(run.player.pos.x) + (fs - tw) / 2, ay = cellY(run.player.pos.y);
+      ctx.fillText('@', ax, ay);
+      ctx.fillText('@', ax + 1, ay);
       ctx.font = `${fs}px monospace`;
     }
   }

@@ -5,6 +5,12 @@
 // D3 lower log repeats the same wisp line 3x (identical after digits).
 // D4 footer tiny grey low-contrast text.
 // D5 @ enlarged 1.18x clips its small cell.
+// Parent HOLD on Paidgate4 (strict native play FAIL vs Paidgate3 7/7):
+// H1 @ thin/non-bold at 1:1 — must be bold, LARGER, centred, dark on cream.
+// H2 goat g thin dark on red reads as blob — must be light cream/white bold
+//    centred fully inside a red cell (high contrast).
+// H3 tarn ~ thin squiggle merges into cyan bar — must be bold, larger,
+//    very dark (near-black), centred per cell. PASS items must not regress.
 import { stage } from './game/src/shots.js';
 import { computeIntent, viewGrid, effGlyph } from './game/src/engine.js';
 import { layout, charColor, sidebarText, visibleChanged, auraGeometry, auraRingStyle, draw, LOG_LINES } from './game/src/render.js';
@@ -91,11 +97,16 @@ import assert from 'node:assert';
   assert.ok(!/run\.log\.slice\(0,\s*3\)/.test(mainJs), 'main.js no longer slices raw log (repeats)');
 
   const renderJs = readFileSync(new URL('./game/src/render.js', import.meta.url), 'utf8');
-  // D5: @ scale fits the cell (was 1.18x for the player glyph; rowH factor is fine).
-  assert.ok(!/fs \* 1\.18\}px/.test(renderJs) && !renderJs.includes('fs * 1.18}px monospace'), 'no 1.18x @ font scale (clip risk)');
+  // H1: @ bold + larger than face but still fits its cell (fits-cell asserted
+  // in the recorder below). Named scale contract in range.
   assert.ok(renderJs.includes('PLAYER_SCALE'), 'player scale is a named contract');
   const psM = renderJs.match(/PLAYER_SCALE\s*=\s*([\d.]+)/);
-  assert.ok(psM && Number(psM[1]) <= 1.02, 'PLAYER_SCALE <=1.02 so @ fits its cell, got ' + (psM && psM[1]));
+  assert.ok(psM && Number(psM[1]) > 1.05 && Number(psM[1]) <= 1.08, 'PLAYER_SCALE in (1.05,1.08] larger-but-fits, got ' + (psM && psM[1]));
+  // H2: striking goat glyph is light cream/white (not red/dark).
+  assert.ok(renderJs.includes("strike ? '#fff8e1'") || renderJs.includes("strike?'#fff8e1'") || /strike[^;]*#fff8e1/.test(renderJs), 'striking goat glyph cream #fff8e1');
+  assert.ok(/goatStriking|#ff1744/.test(renderJs), 'goat strike red cell present');
+  // H4: tarn glyph near-black bold larger.
+  assert.ok(/TARN_INK|#05080d/.test(renderJs), 'tarn ink near-black present');
   console.log('D4/D1/D5 source contracts OK gap=' + gapM[1]);
 }
 // 6. Play staging + HOLD2 paint order (regression from Paidgate3 must hold) + D5 @ fits cell.
@@ -149,15 +160,42 @@ import assert from 'node:assert';
       const e = hit[hit.length - 1][0];
       const tw = e.w;
       assert.ok(Math.abs(e.x + tw / 2 - (cx(gx0) + L.fs / 2)) < 1.5, `${ch} centred, x=${e.x.toFixed(1)}`);
-      assert.ok(e.font.includes('bold'), `${ch} glyph bold`);
+      assert.ok(e.font.includes('bold') || e.font.startsWith('900'), `${ch} glyph bold/900`);
       // D5: glyph box strictly inside its cell (no clip past cell edges).
       assert.ok(e.x >= cx(gx0) - 0.6 && e.x + tw <= cx(gx0 + 1) + 0.6, `${ch} fits cell width (x..x+w=${(e.x + tw).toFixed(1)} cellRight=${cx(gx0 + 1).toFixed(1)})`);
       return e;
     };
     const atEv = centred('@', p.x, p.y);
     const atSize = parseFloat(atEv.font.match(/([\d.]+)px/)[1]);
-    assert.ok(atSize <= L.fs * 1.02, '@ font size <= cell face (was 1.18x clip), got ' + atSize + ' vs fs ' + L.fs);
-    centred('g', goat.x, goat.y);
+    // H1: @ LARGER than face (bold+large readable 1:1) yet fits cell (centred()).
+    assert.ok(atSize > L.fs && atSize <= L.fs * 1.08, '@ larger than face but <=1.08x, got ' + atSize.toFixed(1) + ' vs fs ' + L.fs.toFixed(1));
+    assert.equal(atEv.s, '#10141c', '@ dark ink on cream bed, got ' + atEv.s);
+    const gEv = centred('g', goat.x, goat.y);
+    // H2: goat glyph light cream/white bold, and its bed fill is solid red.
+    assert.ok(['#fff8e1', '#ffffff', '#fffde7'].includes(gEv.s.toLowerCase()), 'H2 goat glyph cream/white, got ' + gEv.s);
+    assert.ok(fillsAt(goat.x, goat.y).some(([, bi]) => true) && fillsAt(goat.x, goat.y).length, 'goat cell has bed fills');
+    const goatBed = fillsAt(goat.x, goat.y).map(([e]) => e.s);
+    assert.ok(goatBed.includes('#ff1744'), 'H2 goat bed solid red cell, beds=' + goatBed.join(','));
+    // H3: every tarn ~ glyph bold, larger, near-black, centred in its cell.
+    {
+      const gridP = viewGrid(r);
+      let checked = 0;
+      for (let gy0 = 0; gy0 < gridP.length; gy0++) for (let gx0 = 0; gx0 < gridP[gy0].length; gx0++) {
+        if (gridP[gy0][gx0] !== '~') continue;
+        const hits = textsAt('~', gx0, gy0);
+        assert.ok(hits.length, `tarn ~ painted at ${gx0},${gy0}`);
+        const e = hits[hits.length - 1][0];
+        assert.ok(e.font.includes('bold') || e.font.startsWith('900'), `H3 ~ bold/900 at ${gx0},${gy0} font=${e.font}`);
+        const sz = parseFloat(e.font.match(/([\d.]+)px/)[1]);
+        assert.ok(sz >= L.fs * 1.15, `H3 ~ larger >=1.15x at ${gx0},${gy0} sz=${sz} fs=${L.fs.toFixed(1)}`);
+        assert.equal(e.s, '#05080d', `H3 ~ near-black ink at ${gx0},${gy0} got ${e.s}`);
+        assert.ok(Math.abs(e.x + e.w / 2 - (cx(gx0) + L.fs / 2)) < 1.5, `H3 ~ centred at ${gx0},${gy0} x=${e.x.toFixed(1)}`);
+        assert.ok(e.x >= cx(gx0) - 0.6 && e.x + e.w <= cx(gx0 + 1) + 0.6, `H3 ~ fits cell at ${gx0},${gy0}`);
+        checked++;
+      }
+      assert.ok(checked >= 3, 'H3 tarn cells checked >=3, got ' + checked);
+      console.log('H3 tarn contracts OK cells=' + checked);
+    }
     centred('w', wisp.x, wisp.y);
     centred('!', p.x + 1, p.y);
     assert.equal(textsAt('!', p.x, p.y).length, 0, "'!' never in @ cell");
