@@ -11,6 +11,12 @@
 //    centred fully inside a red cell (high contrast).
 // H3 tarn ~ thin squiggle merges into cyan bar — must be bold, larger,
 //    very dark (near-black), centred per cell. PASS items must not regress.
+// Parent HOLD2 on the HOLD fix (5df87b9): 900-weight+double-strike @ read as
+// a dark square (ink covered the cream gaps at native). Pixel proof vs P3:
+// P3 bold 1.18x single-strike leaves cream gaps; P4-all-900 cover them dark.
+// HOLD2 restores EXACT Paidgate3 actor styling (bold single-strike, @1.18x,
+// ! solid-red white, w ringed lowercase, wisp glyph bold ringScale) while
+// keeping mode H2 goat cream-on-red + H3 tarn (both parent-PASS-kept).
 import { stage } from './game/src/shots.js';
 import { computeIntent, viewGrid, effGlyph } from './game/src/engine.js';
 import { layout, charColor, sidebarText, visibleChanged, auraGeometry, auraRingStyle, draw, LOG_LINES } from './game/src/render.js';
@@ -97,11 +103,11 @@ import assert from 'node:assert';
   assert.ok(!/run\.log\.slice\(0,\s*3\)/.test(mainJs), 'main.js no longer slices raw log (repeats)');
 
   const renderJs = readFileSync(new URL('./game/src/render.js', import.meta.url), 'utf8');
-  // H1: @ bold + larger than face but still fits its cell (fits-cell asserted
-  // in the recorder below). Named scale contract in range.
+  // HOLD2: exact Paidgate3 @ (bold 1.18x face, single strike) — recorder must
+  // accept the incumbent-proven scale, not the HOLD1 1.08 cap.
   assert.ok(renderJs.includes('PLAYER_SCALE'), 'player scale is a named contract');
   const psM = renderJs.match(/PLAYER_SCALE\s*=\s*([\d.]+)/);
-  assert.ok(psM && Number(psM[1]) > 1.05 && Number(psM[1]) <= 1.08, 'PLAYER_SCALE in (1.05,1.08] larger-but-fits, got ' + (psM && psM[1]));
+  assert.ok(psM && Number(psM[1]) === 1.18, 'PLAYER_SCALE == 1.18 (exact Paidgate3), got ' + (psM && psM[1]));
   // H2: striking goat glyph is light cream/white (not red/dark).
   assert.ok(renderJs.includes("strike ? '#fff8e1'") || renderJs.includes("strike?'#fff8e1'") || /strike[^;]*#fff8e1/.test(renderJs), 'striking goat glyph cream #fff8e1');
   assert.ok(/goatStriking|#ff1744/.test(renderJs), 'goat strike red cell present');
@@ -129,7 +135,11 @@ import assert from 'node:assert';
   const cells = auraGeometry(r, wisp);
   assert.equal(cells.length, 1, 'aura ring wisp-cell only');
   const ringStyle = auraRingStyle(r, wisp);
-  assert.ok(ringStyle && ringStyle.inset > 0 && ringStyle.fontScale < 1, 'ring inset + lowercase w');
+  assert.ok(ringStyle && ringStyle.inset > 0, 'ring inset >0 (strictly inside cell)');
+  // HOLD2 exact Paidgate3 wisp: 0.72 glyph, dark ink (white ink read as
+  // uppercase W + merged with ring at 1:1; P3 dark-on-cyan is proven).
+  assert.ok(Math.abs(ringStyle.fontScale - 0.72) < 0.01, 'ringed w glyph 0.72 (exact P3), got ' + ringStyle.fontScale);
+  assert.equal(ringStyle.ink, '#10141c', 'ringed w dark ink on cyan ring/bed (exact P3)');
   assert.equal(viewGrid(r)[wisp.y][wisp.x], 'w', 'live wisp lowercase');
   assert.ok(sidebarText(r).includes('w wisp'), 'legend names w wisp');
   {
@@ -167,8 +177,8 @@ import assert from 'node:assert';
     };
     const atEv = centred('@', p.x, p.y);
     const atSize = parseFloat(atEv.font.match(/([\d.]+)px/)[1]);
-    // H1: @ LARGER than face (bold+large readable 1:1) yet fits cell (centred()).
-    assert.ok(atSize > L.fs && atSize <= L.fs * 1.08, '@ larger than face but <=1.08x, got ' + atSize.toFixed(1) + ' vs fs ' + L.fs.toFixed(1));
+    // HOLD2: @ exact Paidgate3 scale (bold 1.18x) yet fits cell (centred()).
+    assert.ok(atSize > L.fs && Math.abs(atSize - L.fs * 1.18) < 0.1, '@ bold 1.18x face, got ' + atSize.toFixed(1) + ' vs fs ' + L.fs.toFixed(1));
     assert.equal(atEv.s, '#10141c', '@ dark ink on cream bed, got ' + atEv.s);
     const gEv = centred('g', goat.x, goat.y);
     // H2: goat glyph light cream/white bold, and its bed fill is solid red.

@@ -24,13 +24,14 @@ export const GLYPH_COLORS = {
 };
 const MON_COLOR = { g: '#ff5252', c: '#ffb74d', w: '#29b6f6' };
 const DEAD_GREY = '#9aa3ad';
-// H1 (parent HOLD): @ must read BOLD and LARGER at native 1:1 (Paidgate4 1.0x
-// read thin). Scale 1.08 of the face with 900 weight + a +1px overdraw reads
-// thick yet fits its cell (recorder fits+centred). 1.12 overflowed into the
-// strike chip at native — stay <=1.08. ponytail: monospace boldcanrenderthin;
-// 900+overdraw is the cross-font guarantee — upgrade = measureText-fit scale.
-export const PLAYER_SCALE = 1.08;
-export const PLAYER_WEIGHT = 900;
+// HOLD2 (parent, exact Paidgate3-proven cluster): actor styles restored to
+// the incumbent's proven values. Pixel proof: P3 @ at bold 1.18xthe face-in-cell
+// (fs~19.8) leaves CREAM gaps between strokes; P4 first HOLD at 900-weight
+// 1.08x+double-strike in a smaller cell (fs~18.8) inked the gaps dark and read
+// as a dark square. Bold (not 900) + single strike + face-relative scale is
+// the proven combination — do not "thicken" further without pixel evidence.
+export const PLAYER_SCALE = 1.18;
+export const PLAYER_WEIGHT = 'bold';
 // H2 (parent HOLD): striking goat = light cream 'g' bold/centred on a SOLID
 // red cell (was red-on-dark, read as a dark blob). Cream on #ff1744 is high
 // contrast at 1:1; the red strike frame+chip elsewhere stay unchanged.
@@ -63,10 +64,15 @@ export function auraGeometry(run, m) {
   if (computeIntent(run, m).type !== 'aura') return [];
   return [{ x: m.x, y: m.y, edge: false, center: true }];
 }
-// Ring keeps the lowercase 'w' reading lowercase (fontScale<1, inset box).
+// Ring + glyph EXACT Paidgate3: cyan ring box 0.62x0.68, glyph bold 0.72x
+// in DARK ink (#10141c) on the cyan-tinted bed — P3 pixel proof: the w reads
+// as dark peaks inside the cyan ring. HOLD2 first takes (white ink, then
+// cyan-on-cyan) both merged at 1:1 in P4's smaller cell; P3's contrast pair
+// (dark glyph / cyan ring+bed) is the proven one. ponytail: 0.72 glyph size
+// is P3-proven at its cell size; see evidence pixel maps.
 export function auraRingStyle(run, m) {
   if (!auraGeometry(run, m).length) return null;
-  return { inset: 6, lineWidth: 2, fontScale: 0.72, ringW: 0.62, ringH: 0.68 };
+  return { inset: 6, lineWidth: 2, fontScale: 0.72, ringW: 0.62, ringH: 0.68, ink: '#10141c' };
 }
 
 // Distinct newest log lines for the panel (D3): repeated events that differ
@@ -143,8 +149,11 @@ export function draw(ctx, run, cw, ch) {
     const chG = (y < 0 || y >= H) ? '#' : grid[y][x];
     if (monAt(x, y)) {
       // H2: striking goat sits on solid red (glyph painted cream in pass 4).
+      // HOLD2 wisp bed: cyan-tinted (exact P3 pixel proof — glyph dark peaks
+      // read ON cyan inside the ring; dark bed hid the dark glyph entirely).
       const striking = !dead && goatStrikeCells.has(x + ',' + y);
-      ctx.fillStyle = dead ? '#39424e' : striking ? GOAT_STRIKE_BED : '#0d1526'; ctx.fillRect(px, py, fs, rowH);
+      const ringed = !dead && auraCells.has(x + ',' + y);
+      ctx.fillStyle = dead ? '#39424e' : striking ? GOAT_STRIKE_BED : ringed ? '#29b6f6' : '#0d1526'; ctx.fillRect(px, py, fs, rowH);
       continue;
     }
     if (playerAt(x, y)) {
@@ -227,33 +236,34 @@ export function draw(ctx, run, cw, ch) {
     ctx.fillStyle = dead ? '#cfd6de' : mc;
     const style = !dead && auraCells.has(m.x + ',' + m.y) ? auraRingStyle(run, m) : null;
     if (style) {
-      ctx.font = `900 ${fs * style.fontScale}px monospace`;
+      // HOLD2 exact Paidgate3 wisp: dark bold glyph (ring ink) inside the
+      // tight cyan ring on its bed; vertical offset per P3 (rowH*0.16).
+      ctx.fillStyle = style.ink || mc;
+      ctx.font = `bold ${fs * style.fontScale}px monospace`;
       centredText(chG, m.x, m.y, rowH * 0.16);
       ctx.font = `${fs}px monospace`;
     } else if (striking) {
-      // H2: cream bold 'g' centred fully inside the solid red cell.
-      ctx.font = `900 ${fs * 1.05}px monospace`;
+      // H2 (PASS-kept): cream bold 'g' centred fully inside the solid red cell.
+      ctx.font = `bold ${fs * 1.05}px monospace`;
       centredText(chG, m.x, m.y);
       ctx.font = `${fs}px monospace`;
     } else {
-      ctx.font = `900 ${fs}px monospace`;
+      ctx.font = `bold ${fs}px monospace`;
       centredText(chG, m.x, m.y);
       ctx.font = `${fs}px monospace`;
     }
   }
   {
     if (dead) {
-      ctx.fillStyle = '#e8eef4'; ctx.font = `900 ${fs}px monospace`;
+      ctx.fillStyle = '#e8eef4'; ctx.font = `bold ${fs}px monospace`;
       centredText('x', run.player.pos.x, run.player.pos.y);
       ctx.font = `${fs}px monospace`;
     } else {
-      // H1: @ 900-weight at PLAYER_SCALE, double-struck (+1px) so it reads
-      // thick at 1:1 in the thin monospace faces; centred, dark on cream.
-      ctx.fillStyle = '#10141c'; ctx.font = `${PLAYER_WEIGHT} ${fs * PLAYER_SCALE}px monospace`;
-      const tw = ctx.measureText('@').width;
-      const ax = cellX(run.player.pos.x) + (fs - tw) / 2, ay = cellY(run.player.pos.y);
-      ctx.fillText('@', ax, ay);
-      ctx.fillText('@', ax + 1, ay);
+      // HOLD2 exact Paidgate3: bold @ at PLAYER_SCALE (1.18x face), single
+      // strike, measureText-centred, dark ink on cream bed (pass 2), red
+      // strike frame already stroked in pass 3 — glyph paints LAST over it.
+      ctx.fillStyle = '#10141c'; ctx.font = `bold ${fs * PLAYER_SCALE}px monospace`;
+      centredText('@', run.player.pos.x, run.player.pos.y);
       ctx.font = `${fs}px monospace`;
     }
   }
